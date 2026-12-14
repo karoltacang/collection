@@ -1,5 +1,5 @@
 import { cropHand, landmarkBox } from './crop.js';
-import { encodePNG, makeZip } from './zip.js';
+import { encodePNG, makeZip } from './zip.js?v=2';
 
 const MP_VERSION = '1.4.0';
 const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -50,8 +50,9 @@ function beep(freq = 880, ms = 120) {
 }
 function download(blob, name) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 const pad3 = n => String(n).padStart(3, '0');
 const gesture = id => GESTURES.find(g => g.id === id);
@@ -389,6 +390,7 @@ function afterCapture() {
 }
 
 function startGesture() {
+  try { beep.ctx = beep.ctx || new AudioContext(); beep.ctx.resume(); } catch { /* iOS unlocks audio on a tap */ }
   if (state.phase === 'ready' || state.phase === 'switch' || state.phase === 'done' || state.phase === 'paused') {
     const g = GESTURES[state.gi];
     if (state.phase === 'ready' || state.phase === 'done') state.handHalf = 1;
@@ -511,7 +513,8 @@ function finishCapture() {
   showScreen('review');
   $('save-msg').textContent = ''; $('save-msg').className = 'msg';
   $('after-save').classList.add('hidden');
-  $('btn-save').disabled = $('btn-zip').disabled = false;
+  $('btn-save').disabled = false;
+  $('zip-fallback').classList.add('hidden');
   // PNG encoding is asynchronous; wait for the last crops before drawing thumbnails
   const wait = () => state.session.items.every(i => i.blob) ? renderReview() : setTimeout(wait, 50);
   wait();
@@ -541,6 +544,7 @@ function renderReviewSummary() {
     const id = el.dataset.c;
     el.textContent = `${countOf(id, false)} kept of ${countOf(id)}`;
   }
+  scheduleZip();
   $('review-summary').innerHTML = `<strong>${s.participant} / ${s.condition}</strong><br>${kept} kept · ${s.items.length - kept} excluded`;
 }
 
@@ -587,8 +591,21 @@ $('btn-save').addEventListener('click', async () => {
   }
 });
 
-$('btn-zip').addEventListener('click', async () => {
-  const s = state.session;
+// The ZIP is built ahead of time so the tap on "Download ZIP" can start the
+// download synchronously: iPad/iPhone Safari ignores downloads that start
+// after an await, because the tap no longer counts as a user gesture.
+let zipJob = 0, zipTimer = 0;
+function scheduleZip() {
+  clearTimeout(zipTimer);
+  zipJob++;   // a ZIP being built for the old selection is dropped
+  $('btn-zip').disabled = true; $('btn-zip').textContent = 'Preparing ZIP…';
+  zipTimer = setTimeout(prepareZip, 250);
+}
+async function prepareZip() {
+  const job = ++zipJob, s = state.session;
+  if (!s) return;
+  const btn = $('btn-zip');
+  btn.disabled = true; btn.textContent = 'Preparing ZIP…';
   const kept = s.items.filter(i => !i.excluded);
   const files = [], list = [], per = {};
   for (const it of kept) {
@@ -597,13 +614,52 @@ $('btn-zip').addEventListener('click', async () => {
     files.push({ name, data: new Uint8Array(await it.blob.arrayBuffer()) });
     list.push({ file: name, label: it.label, time: it.time });
   }
+  if (job !== zipJob) return;   // the selection changed meanwhile
   files.push({ name: 'session.json', data: new TextEncoder().encode(JSON.stringify(sessionRecord(list), null, 1)) });
-  download(makeZip(files), `web_session_${s.participant}_${s.condition}.zip`);
+  if (state.zip?.url) { const old = state.zip.url; setTimeout(() => URL.revokeObjectURL(old), 60000); }
+  const name = `web_session_${s.participant}_${s.condition}.zip`;
+  const blob = makeZip(files);
+  state.zip = { blob, name, count: kept.length, url: URL.createObjectURL(blob) };
+  const link = $('zip-link');
+  link.href = state.zip.url; link.download = name;
+  btn.textContent = 'Download ZIP';
+  btn.disabled = kept.length === 0;
+}
+
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);   // iPadOS reports a Mac
+
+function zipDelivered(how) {
+  const s = state.session, z = state.zip;
   setMsg('save-msg', state.server
-    ? `Downloaded ${kept.length} crops. Import with: uv run python web_collect/serve.py --import web_session_${s.participant}_${s.condition}.zip`
-    : `Downloaded web_session_${s.participant}_${s.condition}.zip (${kept.length} crops). Please send this file to the researcher. Thank you!`, 'ok');
+    ? `${how} ${z.count} crops. Import with: uv run python web_collect/serve.py --import ${z.name}`
+    : `${how} ${z.name} (${z.count} crops). Please send this file to the researcher. Thank you!`, 'ok');
   s.saved = s.saved || 'zip';
   $('after-save').classList.remove('hidden');
+}
+
+$('btn-zip').addEventListener('click', () => {
+  const z = state.zip;
+  if (!z || $('btn-zip').disabled) return;
+  $('zip-fallback').classList.remove('hidden');
+  if (isIOS() && navigator.canShare) {
+    // Share sheet: "Save to Files", Mail, AirDrop… all in one step on iPad.
+    const file = new File([z.blob], z.name, { type: 'application/zip' });
+    if (navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: z.name })
+        .then(() => zipDelivered('Shared'))
+        .catch(e => {
+          if (e.name !== 'AbortError') setMsg('save-msg', 'Sharing did not work. Tap the link below to save the ZIP instead.', 'bad');
+        });
+      return;
+    }
+  }
+  $('zip-link').click();
+  zipDelivered('Downloaded');
+});
+$('zip-link').addEventListener('click', e => {
+  if (!state.zip) { e.preventDefault(); return; }
+  if (e.isTrusted) zipDelivered('Saved');
 });
 
 $('btn-back').addEventListener('click', async () => {

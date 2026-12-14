@@ -154,6 +154,7 @@
       <button id="btn-save" class="primary">Save to project</button>
     </div>
     <p id="save-msg" class="msg"></p>
+    <p id="zip-fallback" class="small muted hidden">Nothing downloaded? <a id="zip-link" href="#">Tap here to save the ZIP</a>. On an iPad or iPhone, choose <em>Download</em>, then open the Files app (Downloads folder) to find and send it.</p>
     <div id="after-save" class="buttons end hidden">
       <button id="btn-next-cond" class="primary">Same participant, next condition</button>
       <button id="btn-new-part">New participant</button>
@@ -192,6 +193,6 @@
 
 <video id="video" playsinline muted></video>
 <canvas id="frame" class="hidden"></canvas>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

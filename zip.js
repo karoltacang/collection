@@ -63,8 +63,10 @@ export async function encodePNG(rgba, w, h) {
       raw[d] = rgba[s]; raw[d + 1] = rgba[s + 1]; raw[d + 2] = rgba[s + 2];
     }
   }
-  const z = new Uint8Array(await new Response(new Blob([raw]).stream()
-    .pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const z = typeof CompressionStream === 'function'
+    ? new Uint8Array(await new Response(new Blob([raw]).stream()
+      .pipeThrough(new CompressionStream('deflate'))).arrayBuffer())
+    : storedZlib(raw);   // older Safari: valid PNG, just not compressed
   const chunk = (type, data) => {
     const out = new Uint8Array(12 + data.length);
     const dv = new DataView(out.buffer);
@@ -79,4 +81,23 @@ export async function encodePNG(rgba, w, h) {
   iv.setUint32(0, w); iv.setUint32(4, h); ihdr[8] = 8; ihdr[9] = 2;
   const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   return new Blob([sig, chunk('IHDR', ihdr), chunk('IDAT', z), chunk('IEND', new Uint8Array(0))], { type: 'image/png' });
+}
+
+// zlib stream made of uncompressed ("stored") deflate blocks.
+function storedZlib(data) {
+  const n = Math.max(1, Math.ceil(data.length / 65535));
+  const out = new Uint8Array(2 + data.length + n * 5 + 4);
+  out[0] = 0x78; out[1] = 0x01;
+  let o = 2;
+  for (let i = 0; i < n; i++) {
+    const part = data.subarray(i * 65535, Math.min(data.length, (i + 1) * 65535));
+    out[o++] = i === n - 1 ? 1 : 0;
+    out[o++] = part.length & 0xFF; out[o++] = part.length >> 8;
+    out[o++] = ~part.length & 0xFF; out[o++] = (~part.length >> 8) & 0xFF;
+    out.set(part, o); o += part.length;
+  }
+  let a = 1, b = 0;
+  for (let i = 0; i < data.length; i++) { a = (a + data[i]) % 65521; b = (b + a) % 65521; }
+  new DataView(out.buffer).setUint32(o, ((b << 16) | a) >>> 0);
+  return out;
 }
