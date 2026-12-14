@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics Playground · Webcam data collection</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%E2%9C%8B%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><strong>Physics Playground</strong> <span>webcam evaluation data</span></div>
+  <nav>
+    <button class="tab active" data-tab="collect">Collect crops</button>
+    <button class="tab" data-tab="tasks">Scripted tasks</button>
+    <button class="tab" data-tab="data">Data so far</button>
+  </nav>
+  <div id="mode-badge" class="badge">checking…</div>
+</header>
+
+<main>
+<!-- ============ SETUP ============ -->
+<section id="setup" class="screen active">
+  <div class="cols">
+    <div class="card">
+      <h2>1 · Consent</h2>
+      <p class="muted" id="consent-lead">Read this to the participant before starting.</p>
+      <div class="consent-text">
+        <p>This session collects pictures of your hand for evaluating a gesture-recognition project (CSC173 Intelligent Systems).</p>
+        <ul>
+          <li>Only small square crops around your hand are saved, never the full camera picture. A crop can show a bit of what is right behind your hand, so we look through every crop together at the end and delete any you don't want kept.</li>
+          <li>You are identified only by an anonymous code such as P03. Your name is not stored.</li>
+          <li id="consent-storage">The images stay on this computer, are not published or shared, and are used only to measure how well the model works. They are never used to train it.</li>
+          <li>You can stop at any time, and you can ask later for all of your images to be deleted.</li>
+        </ul>
+      </div>
+      <label class="check"><input type="checkbox" id="consent"> <span id="consent-label">The participant has heard or read this and agrees to take part.</span></label>
+    </div>
+
+    <div class="card">
+      <h2>2 · Session</h2>
+      <div class="field">
+        <label for="participant">Participant ID</label>
+        <div class="row"><input id="participant" placeholder="P01" maxlength="32" autocomplete="off"><span id="pid-hint" class="muted small"></span></div>
+      </div>
+      <div class="field">
+        <label>Lighting / background condition</label>
+        <div class="chips" id="condition-chips">
+          <button data-v="bright">bright</button><button data-v="normal">normal</button>
+          <button data-v="dim">dim</button><button data-v="backlit">backlit</button>
+        </div>
+        <input id="condition" placeholder="or type a label, e.g. dim_lamp" maxlength="32" autocomplete="off">
+        <p class="muted small">Record each participant under at least two conditions (for example <em>bright</em> and <em>dim</em>). Each condition is one session.</p>
+      </div>
+      <div class="field">
+        <label for="camera">Camera</label>
+        <select id="camera"><option value="">default camera</option></select>
+      </div>
+      <details>
+        <summary>Capture settings</summary>
+        <div class="field">
+          <label>Crops per gesture</label>
+          <div id="targets" class="targets"></div>
+          <p class="muted small">Add more where the model struggles, for example <em>one</em> and the gesture it is confused with.</p>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="interval">Seconds between captures</label><input id="interval" type="number" min="0.1" max="3" step="0.05" value="0.35"></div>
+          <div class="field"><label for="countdown">Countdown (s)</label><input id="countdown" type="number" min="0" max="10" step="1" value="3"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="both-hands"> Ask to switch hands halfway through each gesture</label>
+        <label class="check"><input type="checkbox" id="dedupe" checked> Skip near-duplicate crops (hand held perfectly still)</label>
+        <label class="check"><input type="checkbox" id="auto-advance" checked> Move to the next gesture automatically</label>
+      </details>
+      <button id="start" class="primary big" disabled>Start camera</button>
+      <p id="setup-error" class="error"></p>
+    </div>
+
+    <div class="card protocol hidden" id="remote-help">
+      <h2>How this works</h2>
+      <ol>
+        <li>Tick the consent box and enter the code the researcher gave you (for example P05).</li>
+        <li>Pick the lighting you are in. If asked, repeat later in different lighting.</li>
+        <li>Allow the camera. For each of the six hand shapes, press Space (or the Start button) and hold the shape in view while slowly varying the angle and distance. The page saves small crops of your hand automatically.</li>
+        <li>Look through the crops and click any you do not want to share.</li>
+        <li>Press <em>Download ZIP</em> and send the file to the researcher.</li>
+      </ol>
+      <p class="muted small">Everything runs in this browser. Nothing is uploaded: the only copy of the crops is the ZIP you download. Use a laptop or desktop with a webcam in Chrome, Edge or Firefox.</p>
+    </div>
+    <div class="card protocol" id="protocol">
+      <h2>Per-participant protocol</h2>
+      <ol>
+        <li>Consent (left).</li>
+        <li>Crop session, condition 1 (e.g. <em>bright</em>).</li>
+        <li>Crop session, condition 2 (e.g. <em>dim</em>).</li>
+        <li>Normal app session, about 3 minutes:<br><code id="cmd-normal">uv run python main.py --participant P01</code></li>
+        <li>Idle app session, about 2 minutes. The participant moves and rests their hands naturally <em>without</em> giving commands:<br><code id="cmd-idle">uv run python main.py --participant P01-idle</code></li>
+        <li>Scripted tasks T1–T4 (tab <em>Scripted tasks</em>). Press <kbd>M</kbd> in the app to mark each task in the log.</li>
+      </ol>
+      <p class="muted small">Steps 4–6 run in the Python app, which needs the camera, so close this page's camera first (finish or reload the page).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CAPTURE ============ -->
+<section id="capture" class="screen">
+  <div class="capture-layout">
+    <div class="stage">
+      <canvas id="view"></canvas>
+      <div id="overlay" class="overlay"></div>
+      <div id="warn" class="warn hidden"></div>
+    </div>
+    <aside class="side">
+      <div class="card prompt">
+        <div class="prompt-head"><span id="g-emoji" class="emoji"></span>
+          <div><div id="g-name" class="g-name"></div><div id="g-desc" class="muted"></div></div></div>
+        <div id="g-tip" class="tip"></div>
+        <div class="bar"><div id="g-bar"></div></div>
+        <div id="g-count" class="count"></div>
+        <div class="buttons">
+          <button id="btn-go" class="primary">Start <kbd>Space</kbd></button>
+          <button id="btn-skip">Skip <kbd>S</kbd></button>
+          <button id="btn-redo">Redo <kbd>R</kbd></button>
+          <button id="btn-finish">Finish <kbd>Esc</kbd></button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="side-row">
+          <div><div class="label">Crop the model sees</div><canvas id="crop-preview" width="224" height="224"></canvas></div>
+          <div class="meters">
+            <div class="label">Brightness</div>
+            <div class="meter"><div id="lum-bar"></div></div><div id="lum-text" class="small"></div>
+            <div class="label">Hand detected</div><div id="det-text" class="small"></div>
+            <div class="label">Session</div><div id="sess-text" class="small"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card"><div class="label">Progress (click a gesture to collect more)</div><div id="counts"></div></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ REVIEW ============ -->
+<section id="review" class="screen">
+  <div class="card">
+    <div class="review-head">
+      <div><h2>Review with the participant</h2>
+      <p class="muted">Click a crop to exclude it: blurred, wrong gesture, no hand visible, or anything the participant does not want kept.</p></div>
+      <div id="review-summary" class="summary"></div>
+    </div>
+    <div id="review-grid"></div>
+    <div class="buttons end">
+      <button id="btn-back">Back to camera</button>
+      <button id="btn-zip">Download ZIP</button>
+      <button id="btn-save" class="primary">Save to project</button>
+    </div>
+    <p id="save-msg" class="msg"></p>
+    <div id="after-save" class="buttons end hidden">
+      <button id="btn-next-cond" class="primary">Same participant, next condition</button>
+      <button id="btn-new-part">New participant</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TASKS ============ -->
+<section id="tasks" class="screen">
+  <div class="card">
+    <h2>Scripted task results</h2>
+    <p class="muted">Run the Physics Playground app (<code>uv run python main.py --participant P01</code>) with stabilization on, and time each task here. Rows go to <code>results/system/tasks.csv</code>, which Notebook 05 section 8 reads.</p>
+    <div class="field row"><label for="t-participant">Participant ID</label><input id="t-participant" placeholder="P01" maxlength="32"></div>
+    <table class="tasks">
+      <thead><tr><th>Task</th><th>Timer</th><th>Attempts</th><th>Unintended actions</th><th>Success</th></tr></thead>
+      <tbody id="task-rows"></tbody>
+    </table>
+    <div class="buttons end">
+      <button id="t-csv">Download CSV</button>
+      <button id="t-save" class="primary">Save to tasks.csv</button>
+    </div>
+    <p id="t-msg" class="msg"></p>
+  </div>
+</section>
+
+<!-- ============ DATA ============ -->
+<section id="data" class="screen">
+  <div class="card">
+    <h2>Crops in <code id="manifest-path">datasets/webcam</code></h2>
+    <div id="data-table" class="muted">Loading…</div>
+    <h2 style="margin-top:24px">Scripted tasks recorded</h2>
+    <div id="data-tasks" class="muted"></div>
+  </div>
+</section>
+</main>
+
+<video id="video" playsinline muted></video>
+<canvas id="frame" class="hidden"></canvas>
+<script type="module" src="app.js"></script>
+</body>
+</html>
