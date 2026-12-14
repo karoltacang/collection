@@ -7,12 +7,12 @@ const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/hand_landmark
 
 // Same order and wording as scripts/collect_webcam.py.
 const GESTURES = [
-  { id: 'fist', emoji: '✊', name: 'Fist', desc: 'Closed fist' },
-  { id: 'palm', emoji: '✋', name: 'Palm', desc: 'Open palm facing the camera' },
-  { id: 'peace', emoji: '✌️', name: 'Peace', desc: 'Peace / victory sign' },
-  { id: 'like', emoji: '👍', name: 'Like', desc: 'Thumbs up' },
-  { id: 'one', emoji: '☝️', name: 'One', desc: 'Index finger pointing up' },
-  { id: 'no_gesture', emoji: '🤚', name: 'No gesture', desc: 'Relaxed hand, no particular gesture (resting, half-open, moving)' },
+  { id: 'fist', emoji: '', name: 'Fist', desc: 'Closed fist' },
+  { id: 'palm', emoji: '', name: 'Palm', desc: 'Open palm facing the camera' },
+  { id: 'peace', emoji: '', name: 'Peace', desc: 'Peace / victory sign' },
+  { id: 'like', emoji: '', name: 'Like', desc: 'Thumbs up' },
+  { id: 'one', emoji: '', name: 'One', desc: 'Index finger pointing up' },
+  { id: 'no_gesture', emoji: '', name: 'No gesture', desc: 'Relaxed hand, no particular gesture (resting, half-open, moving)' },
 ];
 const TIPS = {
   fist: 'Slowly turn the fist a little left and right, and move it nearer and further from the camera.',
@@ -461,7 +461,7 @@ function renderPrompt() {
     case 'capturing': goLabel('Pause'); break;
     case 'paused': goLabel('Resume'); ov.classList.add('msg-big'); ov.textContent = 'Paused'; break;
     case 'switch': goLabel('Continue'); ov.classList.add('msg-big'); ov.textContent = 'Switch to your other hand, then press Space'; break;
-    case 'done': goLabel('10 more'); ov.classList.add('msg-big'); ov.textContent = `✓ ${g.name} done`; break;
+    case 'done': goLabel('10 more'); ov.classList.add('msg-big'); ov.textContent = `${g.name} done`; break;
     case 'complete': goLabel('10 more'); ov.classList.add('msg-big'); ov.textContent = 'All gestures done. Press Finish to review.'; break;
   }
   $('btn-skip').disabled = $('btn-redo').disabled = ['capturing', 'countdown'].includes(state.phase);
