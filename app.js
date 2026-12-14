@@ -1,5 +1,5 @@
 import { cropHand, landmarkBox } from './crop.js';
-import { encodePNG, makeZip } from './zip.js?v=2';
+import { encodePNG, makeZip } from './zip.js?v=3';
 
 const MP_VERSION = '1.4.0';
 const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -332,9 +332,9 @@ function drawHand(lms, box, W, H) {
     vctx.moveTo(lms[a].x * W, lms[a].y * H); vctx.lineTo(lms[b].x * W, lms[b].y * H);
   }
   vctx.stroke();
-  vctx.fillStyle = '#22c55e';
+  vctx.fillStyle = '#C8D9E6';
   for (const p of lms) { vctx.beginPath(); vctx.arc(p.x * W, p.y * H, W / 220, 0, 7); vctx.fill(); }
-  vctx.strokeStyle = state.phase === 'capturing' ? '#ef4444' : '#22c55e';
+  vctx.strokeStyle = state.phase === 'capturing' ? '#E05A4F' : '#C8D9E6';
   vctx.lineWidth = Math.max(3, W / 200);
   const [l, t, r, b] = box;
   vctx.strokeRect(l, t, r - l, b - t);
@@ -485,7 +485,7 @@ function renderCounts() {
 function renderMeters() {
   const lum = state.lastLum;
   $('lum-bar').style.width = `${(100 * lum) / 255}%`;
-  $('lum-bar').style.background = lum < 50 ? 'var(--warn)' : lum > 200 ? 'var(--warn)' : 'var(--ok)';
+  $('lum-bar').style.background = lum < 50 ? 'var(--warn)' : lum > 200 ? 'var(--warn)' : 'var(--teal)';
   $('lum-text').textContent = `${Math.round(lum)} / 255 · ${lum < 50 ? 'very dark' : lum < 90 ? 'dim' : lum < 170 ? 'normal' : lum < 200 ? 'bright' : 'very bright'}`;
   const s = state.session;
   if (s) {
