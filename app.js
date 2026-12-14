@@ -1,5 +1,5 @@
 import { cropHand, landmarkBox } from './crop.js';
-import { encodePNG, makeZip } from './zip.js?v=4';
+import { encodePNG, makeZip } from './zip.js?v=6';
 
 const MP_VERSION = '1.4.0';
 const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -7,12 +7,12 @@ const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/hand_landmark
 
 // Same order and wording as scripts/collect_webcam.py.
 const GESTURES = [
-  { id: 'fist', emoji: '', name: 'Fist', desc: 'Closed fist' },
-  { id: 'palm', emoji: '', name: 'Palm', desc: 'Open palm facing the camera' },
-  { id: 'peace', emoji: '', name: 'Peace', desc: 'Peace / victory sign' },
-  { id: 'like', emoji: '', name: 'Like', desc: 'Thumbs up' },
-  { id: 'one', emoji: '', name: 'One', desc: 'Index finger pointing up' },
-  { id: 'no_gesture', emoji: '', name: 'No gesture', desc: 'Relaxed hand, no particular gesture (resting, half-open, moving)' },
+  { id: 'fist', name: 'Fist', desc: 'Closed fist' },
+  { id: 'palm', name: 'Palm', desc: 'Open palm facing the camera' },
+  { id: 'peace', name: 'Peace', desc: 'Peace / victory sign' },
+  { id: 'like', name: 'Like', desc: 'Thumbs up' },
+  { id: 'one', name: 'One', desc: 'Index finger pointing up' },
+  { id: 'no_gesture', name: 'No gesture', desc: 'Relaxed hand, no particular gesture (resting, half-open, moving)' },
 ];
 const TIPS = {
   fist: 'Slowly turn the fist a little left and right, and move it nearer and further from the camera.',
@@ -31,6 +31,7 @@ const TASKS = [
 const HAND_CONNECTIONS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
+const PRESS = matchMedia('(hover: none)').matches ? 'tap Start' : 'press Space';   // touch screens have no Space key
 
 const $ = id => document.getElementById(id);
 const state = {
@@ -94,8 +95,6 @@ async function refreshStatus() {
     if (!r.ok) throw new Error();
     state.status = await r.json();
     state.server = true;
-    $('mode-badge').textContent = 'saving into the project';
-    $('mode-badge').className = 'badge ok';
   } catch {
     state.server = false;
     enterRemoteMode();
@@ -106,8 +105,6 @@ async function refreshStatus() {
 // nothing is uploaded, and the result is a ZIP they send to the researcher.
 function enterRemoteMode() {
   document.body.classList.add('remote');
-  $('mode-badge').textContent = 'runs in your browser · nothing is uploaded';
-  $('mode-badge').className = 'badge ok';
   $('btn-save').classList.add('hidden');
   $('t-save').classList.add('hidden');
   document.querySelectorAll('.tab[data-tab=tasks], .tab[data-tab=data]').forEach(b => b.classList.add('hidden'));
@@ -141,7 +138,7 @@ function suggestParticipant() {
 const targetsEl = $('targets');
 for (const g of GESTURES) {
   targetsEl.insertAdjacentHTML('beforeend',
-    `<label>${g.emoji} ${g.id}<input type="number" min="0" max="500" value="20" data-g="${g.id}"></label>`);
+    `<label>${g.id}<input type="number" min="0" max="500" value="20" data-g="${g.id}"></label>`);
 }
 document.querySelectorAll('#condition-chips button').forEach(b => b.addEventListener('click', () => {
   $('condition').value = b.dataset.v; validateSetup();
@@ -461,7 +458,6 @@ function confirmInline(msg) {
 function renderPrompt() {
   const s = state.session; if (!s) return;
   const g = GESTURES[state.gi], target = s.settings.targets[g.id], n = countOf(g.id);
-  $('g-emoji').textContent = g.emoji;
   $('g-name').textContent = g.name;
   $('g-desc').textContent = g.desc;
   $('g-tip').textContent = TIPS[g.id];
@@ -471,11 +467,11 @@ function renderPrompt() {
   ov.className = 'overlay'; ov.textContent = '';
   const goLabel = t => { go.innerHTML = `${t} <kbd>Space</kbd>`; };
   switch (state.phase) {
-    case 'ready': goLabel('Start'); ov.classList.add('msg-big'); ov.textContent = `${g.emoji} ${g.name}: press Space when ready`; break;
+    case 'ready': goLabel('Start'); ov.classList.add('msg-big'); ov.textContent = `${g.name}: ${PRESS} when ready`; break;
     case 'countdown': goLabel('Pause'); break;
     case 'capturing': goLabel('Pause'); break;
     case 'paused': goLabel('Resume'); ov.classList.add('msg-big'); ov.textContent = 'Paused'; break;
-    case 'switch': goLabel('Continue'); ov.classList.add('msg-big'); ov.textContent = 'Switch to your other hand, then press Space'; break;
+    case 'switch': goLabel('Continue'); ov.classList.add('msg-big'); ov.textContent = `Switch to your other hand, then ${PRESS}`; break;
     case 'done': goLabel('10 more'); ov.classList.add('msg-big'); ov.textContent = `${g.name} done`; break;
     case 'complete': goLabel('10 more'); ov.classList.add('msg-big'); ov.textContent = 'All gestures done. Press Finish to review.'; break;
   }
@@ -489,7 +485,7 @@ function renderCounts() {
   $('counts').innerHTML = GESTURES.map((g, i) => {
     const n = countOf(g.id), t = s.settings.targets[g.id];
     return `<div class="counts-row${i === state.gi ? ' current' : ''}${n >= t && t > 0 ? ' done' : ''}" data-i="${i}">
-      <span>${g.emoji}</span><div><div class="small">${g.id}</div><div class="bar"><div style="width:${Math.min(100, 100 * n / Math.max(1, t))}%"></div></div></div>
+      <div><div class="small">${g.id}</div><div class="bar"><div style="width:${Math.min(100, 100 * n / Math.max(1, t))}%"></div></div></div>
       <span class="n">${n}/${t}</span></div>`;
   }).join('');
   $('counts').querySelectorAll('.counts-row').forEach(r => r.addEventListener('click', () => selectGesture(+r.dataset.i)));
@@ -537,8 +533,8 @@ function renderReview() {
   const s = state.session;
   $('review-grid').innerHTML = GESTURES.map(g => {
     const items = s.items.map((it, idx) => ({ it, idx })).filter(x => x.it.label === g.id);
-    if (!items.length) return `<div class="rg"><h3>${g.emoji} ${g.id} · none</h3></div>`;
-    return `<div class="rg"><h3>${g.emoji} ${g.id} · <span data-c="${g.id}"></span></h3><div class="thumbs">${
+    if (!items.length) return `<div class="rg"><h3>${g.id} · none</h3></div>`;
+    return `<div class="rg"><h3>${g.id} · <span data-c="${g.id}"></span></h3><div class="thumbs">${
       items.map(({ it, idx }) => `<img src="${it.url}" data-idx="${idx}" class="${it.excluded ? 'out' : ''}" title="${g.id} #${idx}">`).join('')
     }</div></div>`;
   }).join('');
