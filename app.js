@@ -95,7 +95,6 @@ async function refreshStatus() {
 // nothing is uploaded, and the result is a ZIP they send to the researcher.
 function enterRemoteMode() {
   document.body.classList.add('remote');
-  $('mode-badge').textContent = 'runs in your browser · nothing is uploaded';
   $('mode-badge').className = 'badge ok';
   $('btn-save').classList.add('hidden');
   $('t-save').classList.add('hidden');
