@@ -1,5 +1,5 @@
 import { cropHand, landmarkBox } from './crop.js';
-import { encodePNG, makeZip } from './zip.js?v=3';
+import { encodePNG, makeZip } from './zip.js?v=4';
 
 const MP_VERSION = '1.4.0';
 const MP_CDN = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}`;
@@ -69,11 +69,22 @@ function showTab(tab) {
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   let screen = tab;
   if (tab === 'collect') screen = state.session ? (state.phase === 'review' ? 'review' : 'capture') : 'setup';
-  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === screen));
+  showScreen(screen);
   if (tab === 'data') renderData();
 }
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id));
+  markSteps(id);
+  window.scrollTo(0, 0);
+}
+function markSteps(id) {
+  const order = ['setup', 'capture', 'review'];
+  const at = order.indexOf(id);
+  $('steps').classList.toggle('hidden', at < 0);
+  document.querySelectorAll('#steps li').forEach((li, i) => {
+    li.classList.toggle('now', i === at);
+    li.classList.toggle('past', i < at);
+  });
 }
 
 // ---------------------------------------------------------------- server status
@@ -95,6 +106,7 @@ async function refreshStatus() {
 // nothing is uploaded, and the result is a ZIP they send to the researcher.
 function enterRemoteMode() {
   document.body.classList.add('remote');
+  $('mode-badge').textContent = 'runs in your browser · nothing is uploaded';
   $('mode-badge').className = 'badge ok';
   $('btn-save').classList.add('hidden');
   $('t-save').classList.add('hidden');
@@ -105,6 +117,8 @@ function enterRemoteMode() {
   $('consent-storage').textContent = 'Nothing is uploaded. The crops stay in this browser until you download them as a ZIP file and send it to the researcher yourself. They are used only to measure how well the model works, are never used to train it, and are not published.';
   $('consent-label').textContent = 'I have read this and agree to take part.';
   $('btn-zip').classList.add('primary');
+  $('hero-title').textContent = 'Help test a hand-gesture model';
+  $('hero-sub').textContent = 'About ten minutes with your webcam. Everything stays in this browser until you download the ZIP and send it to the researcher.';
   document.querySelector('.consent-text li').textContent = 'Only small square crops around your hand are saved, never the full camera picture. A crop can show a bit of what is right behind your hand, so at the end you look through every crop and can delete any you do not want to share.';
   $('condition').nextElementSibling.textContent = 'Pick the label that best matches your light. If the researcher asks for a second session, choose a different one.';
 }
@@ -770,6 +784,7 @@ async function renderData() {
 }
 
 // ---------------------------------------------------------------- init
+markSteps('setup');
 {
   const q = new URLSearchParams(location.search);
   const p = (q.get('p') || location.hash.slice(1)).toUpperCase();
